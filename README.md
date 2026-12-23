@@ -5,6 +5,14 @@
 NIMA-STEP is a RISC-V coprocessor prototype that accelerates one- and
 two-dimensional cellular automata through hardware-software co-design.
 
+## Architecture overview
+
+![NIMA-STEP data path](legacy/2025-initial/docs/ca_coprocessor.svg)
+
+The diagram shows the 8x8 variant (64-bit CA register). The 32x32 variant in
+`nima-step-1/` uses a 1024-bit CA register and transfers it over a serialized
+32-bit external memory bus.
+
 ## Repository layout
 
 | Path | Contents |
