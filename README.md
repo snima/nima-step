@@ -17,7 +17,7 @@ The diagram shows the 8x8 variant (64-bit CA register). The 32x32 variant in
 
 | Path | Contents |
 |---|---|
-| [`nima-step-1/`](nima-step-1/) | Current release: canonical 8x8 and 32x32 RTL, self-checking testbench, synthesis scripts, FPGA result summaries, and the paper |
+| [`nima-step-1/`](nima-step-1/) | Current release: canonical 8x8 and 32x32 RTL, self-checking testbenches for both, instruction-set reference, synthesis scripts, FPGA result summaries, and the paper |
 | [`legacy/2025-initial/`](legacy/2025-initial/) | The first public version (November 2025), kept for reference |
 
 ## Quick start
@@ -29,10 +29,12 @@ cd nima-step-1
 ./scripts/verify.sh
 ```
 
-The regression runs 46 checks (register access, CA evolution, population
-count, pattern search, scratchpad, memory and DMA operations, randomized memory
-backpressure, reset during a stalled DMA request) and asserts that synthesis
-infers no latches. See [`nima-step-1/README.md`](nima-step-1/README.md) and
+The regression runs 369 checks on the 32x32 variant and 428 on the 8x8
+variant against an independent reference model (all 256 1D rules, 2D rules,
+population count, pattern search, undo, scratchpad, memory and DMA operations,
+randomized memory backpressure, reset during a stalled DMA request) and
+asserts that synthesis infers no latches. The instruction set is documented in
+[`nima-step-1/docs/ISA.md`](nima-step-1/docs/ISA.md). See [`nima-step-1/README.md`](nima-step-1/README.md) and
 [`nima-step-1/CHANGELOG.md`](nima-step-1/CHANGELOG.md) for details.
 
 ## Changes since the first public version
@@ -42,8 +44,10 @@ infers no latches. See [`nima-step-1/README.md`](nima-step-1/README.md) and
 - `CA_FIND` pattern search rewritten as a sequential FSM instead of a large
   combinational loop.
 - The 32x32 memory interface serialized to a 32-bit external bus.
-- Verification moved from the original cocotb suite to a self-checking Verilog
-  testbench with randomized backpressure.
+- 32x32: a DMA transfer right after `CA_STORE` corrupted its first word; fixed.
+- Verification moved from the original cocotb suite to self-checking Verilog
+  testbenches for both variants with randomized backpressure.
+- [How this release differs from the paper](nima-step-1/README.md#differences-from-the-paper).
 
 ## Paper
 

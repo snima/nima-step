@@ -1,0 +1,16 @@
+name: verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  nima-step-1:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y iverilog yosys verilator
+      - name: Simulation, latch check and lint
+        working-directory: nima-step-1
+        run: ./scripts/verify.sh

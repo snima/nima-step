@@ -2,6 +2,15 @@
 
 ## v1.0.4-verification
 
+- Documentation: `docs/ISA.md` (encodings, operands, memory handshake,
+  measured latencies), `sw/nima_step.h` (assembler macros matching the RTL;
+  the legacy `ca_instructions.h` macros do not), a paper-vs-release section in
+  the README, and current Yosys numbers in `reports/fpga_results.md`.
+- Lint: both RTL files are clean under `verilator -Wall` (except file/module
+  name and unused documentation parameters). FSM state constants widened to
+  4 bits, explicit zero-extension in adders and shifts, unused
+  `pattern_index`, `get_upper` and `DMA_STORE` removed. No behaviour change.
+- CI: GitHub Actions runs `scripts/verify.sh` (simulation, latch check, lint).
 - Fixed (32x32): a DMA transfer started right after `CA_STORE` began at beat
   31 instead of beat 0, because `CA_STORE` left the beat counter at 31 and
   the DMA entry path did not reset it. The first scratchpad word of the

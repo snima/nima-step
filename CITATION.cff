@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use NIMA-STEP, please cite the paper below."
+title: "NIMA-STEP"
+authors:
+  - family-names: Sahraneshinsamani
+    given-names: Nima
+  - family-names: Barrachina Mir
+    given-names: Sergio
+license: GPL-3.0
+repository-code: "https://github.com/snima/nima-step"
+preferred-citation:
+  type: conference-paper
+  authors:
+    - family-names: Sahraneshinsamani
+      given-names: Nima
+    - family-names: Barrachina Mir
+      given-names: Sergio
+  title: "NIMA-STEP: A Hardware-Software Co-Design Approach for Accelerating Cellular Automata Computation"
+  collection-title: "SCA/HPCAsia 2026 Workshops"
+  conference:
+    name: "SCA/HPCAsia 2026 Workshops"
+    city: Osaka
+    country: JP
+  year: 2026
+  month: 1
+  doi: "10.1145/3784828.3785407"

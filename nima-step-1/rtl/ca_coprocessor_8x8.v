@@ -43,7 +43,8 @@ module ca_coprocessor_8x8 (
     wire is_undo = (funct3 == CA_LIFE) && funct7[0];
     wire is_dma_load = (funct3 == CA_LOAD) && funct7[0];
     wire is_dma_store = (funct3 == CA_STORE) && funct7[0];
-    wire get_upper = funct7[0];
+    // Inputs kept for interface compatibility but not decoded.
+    wire unused_inputs = &{1'b0, imm, rs2_data[31:16], funct7[6:4]};
     wire set_init_mode = funct7[1];
     wire is_sp_to_car = (funct3 == CA_GET) && funct7[2];
     wire is_car_to_sp = (funct3 == CA_SET) && funct7[2];
@@ -92,14 +93,14 @@ module ca_coprocessor_8x8 (
     
     // ========== State Machine ==========
     reg [3:0] state;
-    localparam IDLE         = 3'd0;
-    localparam EVOLVE       = 3'd1;
-    localparam MEM_OP       = 3'd2;
-    localparam LIFE_EVOLVE  = 3'd3;
-    localparam DMA_XFER     = 3'd4;
-    localparam SP_READ_WAIT = 3'd5;
-    localparam SP_READ_DONE = 3'd6;
-    localparam DMA_WAIT_READ = 3'd7;
+    localparam IDLE         = 4'd0;
+    localparam EVOLVE       = 4'd1;
+    localparam MEM_OP       = 4'd2;
+    localparam LIFE_EVOLVE  = 4'd3;
+    localparam DMA_XFER     = 4'd4;
+    localparam SP_READ_WAIT = 4'd5;
+    localparam SP_READ_DONE = 4'd6;
+    localparam DMA_WAIT_READ = 4'd7;
     localparam PATTERN_SEARCH_RUN = 4'd8;
     
     // ========== 1D CA Evolution ==========
@@ -137,7 +138,8 @@ module ca_coprocessor_8x8 (
             wire n_s  = CAR[{y_down, x}];
             wire n_se = CAR[{y_down, x_right}];
             
-            wire [3:0] neighbor_count = n_nw + n_n + n_ne + n_w + n_e + n_sw + n_s + n_se;
+            wire [3:0] neighbor_count = {3'd0, n_nw} + {3'd0, n_n} + {3'd0, n_ne} + {3'd0, n_w}
+                                       + {3'd0, n_e} + {3'd0, n_sw} + {3'd0, n_s} + {3'd0, n_se};
             
             wire life_born = birth_rule[neighbor_count];
             wire life_survive = survival_rule[neighbor_count];
@@ -146,7 +148,6 @@ module ca_coprocessor_8x8 (
     endgenerate
     
     // ========== Sequential Pattern Search ==========
-    reg [31:0] pattern_index;
     reg [31:0] search_pattern;
     reg [5:0] search_index;
     reg [63:0] search_shift;
@@ -158,7 +159,7 @@ module ca_coprocessor_8x8 (
         begin
             popcount = 0;
             for (k = 0; k < 64; k = k + 1)
-                popcount = popcount + data[k];
+                popcount = popcount + {6'd0, data[k]};
         end
     endfunction
     
@@ -196,7 +197,6 @@ module ca_coprocessor_8x8 (
             sp_waddr <= 8'd0;
             sp_wdata <= 64'h0;
             sp_we <= 1'b0;
-            pattern_index <= 32'hFFFFFFFF;
             search_pattern <= 32'h0;
             search_index <= 6'd0;
             search_shift <= 64'h0;
@@ -392,7 +392,7 @@ module ca_coprocessor_8x8 (
                                 state <= DMA_WAIT_READ;
                             end else if (dma_sp_valid && !dma_req_pending) begin
                                 // BRAM data is stable from the completed read.
-                                mem_addr <= dma_addr + (dma_counter << 3);  // 64 bits = 8 bytes
+                                mem_addr <= dma_addr + ({16'd0, dma_counter} << 3);  // 64 bits = 8 bytes
                                 mem_wdata <= sp_rdata;
                                 mem_we <= 1'b1;
                                 dma_req_pending <= 1'b1;
@@ -405,7 +405,7 @@ module ca_coprocessor_8x8 (
                         end else begin
                             // Load: memory -> scratchpad
                             if (!dma_req_pending) begin
-                                mem_addr <= dma_addr + (dma_counter << 3);  // 64 bits = 8 bytes
+                                mem_addr <= dma_addr + ({16'd0, dma_counter} << 3);  // 64 bits = 8 bytes
                                 mem_re <= 1'b1;
                                 dma_req_pending <= 1'b1;
                             end else if (mem_ready) begin
@@ -432,12 +432,10 @@ module ca_coprocessor_8x8 (
 
                 PATTERN_SEARCH_RUN: begin
                     if (search_shift[31:0] == search_pattern) begin
-                        pattern_index <= {26'd0, search_index};
                         rd_data <= {26'd0, search_index};
                         ready <= 1'b1;
                         state <= IDLE;
                     end else if (search_index == 6'd32) begin
-                        pattern_index <= 32'hFFFFFFFF;
                         rd_data <= 32'hFFFFFFFF;
                         ready <= 1'b1;
                         state <= IDLE;

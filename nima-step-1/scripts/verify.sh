@@ -35,4 +35,13 @@ if grep -q "Latch inferred" "${BUILD_DIR}/yosys_32x32_check.log" "${BUILD_DIR}/y
     exit 1
 fi
 
+if command -v verilator >/dev/null 2>&1; then
+    for f in "${ROOT_DIR}/rtl/ca_coprocessor_32x32.v" "${ROOT_DIR}/rtl/ca_coprocessor_8x8.v"; do
+        verilator --lint-only -Wall -Wno-DECLFILENAME -Wno-UNUSEDPARAM "${f}"
+    done
+    echo "Verilator lint: clean."
+else
+    echo "Verilator not found: lint skipped."
+fi
+
 echo "Verification passed: simulation and zero inferred latches."

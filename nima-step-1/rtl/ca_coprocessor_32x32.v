@@ -44,7 +44,8 @@ module ca_coprocessor (
     wire is_undo = (funct3 == CA_LIFE) && funct7[0];
     wire is_dma_load = (funct3 == CA_LOAD) && funct7[0];
     wire is_dma_store = (funct3 == CA_STORE) && funct7[0];
-    wire get_upper = funct7[0];
+    // Inputs kept for interface compatibility but not decoded.
+    wire unused_inputs = &{1'b0, imm, rs2_data[31:16], funct7[6:4]};
     wire set_init_mode = funct7[1];
     wire is_sp_to_car = (funct3 == CA_GET) && funct7[2];
     wire is_car_to_sp = (funct3 == CA_SET) && funct7[2];
@@ -102,20 +103,19 @@ module ca_coprocessor (
     
     // ========== State Machine ==========
     reg [3:0] state;
-    localparam IDLE         = 3'd0;
-    localparam EVOLVE       = 3'd1;
-    localparam LIFE_EVOLVE  = 3'd3;
-    localparam DMA_XFER     = 3'd4;
-    localparam SP_READ_WAIT = 3'd5;
-    localparam SP_READ_DONE = 3'd6;
-    localparam DMA_WAIT_READ = 3'd7;
+    localparam IDLE         = 4'd0;
+    localparam EVOLVE       = 4'd1;
+    localparam LIFE_EVOLVE  = 4'd3;
+    localparam DMA_XFER     = 4'd4;
+    localparam SP_READ_WAIT = 4'd5;
+    localparam SP_READ_DONE = 4'd6;
+    localparam DMA_WAIT_READ = 4'd7;
     localparam PATTERN_SEARCH_RUN = 4'd8;
     // Serialized memory transfer states (32-bit external bus -> 1024-bit internal)
     localparam MEM_LOAD      = 4'd9;   // CA_LOAD: 32 read beats -> CAR
     localparam MEM_LOAD_DONE = 4'd10;  // finalize CAR load
     localparam MEM_STORE     = 4'd11;  // CA_STORE: CAR -> 32 write beats
     localparam DMA_LOAD_DONE = 4'd12;  // finalize DMA load into scratchpad
-    localparam DMA_STORE     = 4'd13;  // DMA store: 32 write beats per word
     
     // ========== 1D CA Evolution ==========
     wire [1023:0] next_car;
@@ -152,7 +152,8 @@ module ca_coprocessor (
             wire n_s  = CAR[{y_down, x}];
             wire n_se = CAR[{y_down, x_right}];
             
-            wire [3:0] neighbor_count = n_nw + n_n + n_ne + n_w + n_e + n_sw + n_s + n_se;
+            wire [3:0] neighbor_count = {3'd0, n_nw} + {3'd0, n_n} + {3'd0, n_ne} + {3'd0, n_w}
+                                       + {3'd0, n_e} + {3'd0, n_sw} + {3'd0, n_s} + {3'd0, n_se};
             
             // NEW: Programmable totalistic rule lookup
             wire life_born = birth_rule[neighbor_count];
@@ -162,7 +163,6 @@ module ca_coprocessor (
     endgenerate
     
     // ========== Sequential Pattern Search ==========
-    reg [31:0] pattern_index;
     reg [31:0] search_pattern;
     reg [9:0] search_index;
     reg [1023:0] search_shift;
@@ -174,7 +174,7 @@ module ca_coprocessor (
         begin
             popcount = 0;
             for (k = 0; k < 1024; k = k + 1)
-                popcount = popcount + data[k];
+                popcount = popcount + {10'd0, data[k]};
         end
     endfunction
     
@@ -245,7 +245,6 @@ module ca_coprocessor (
             sp_waddr <= 8'd0;
             sp_wdata <= 1024'h0;
             sp_we <= 1'b0;
-            pattern_index <= 32'hFFFFFFFF;
             search_pattern <= 32'h0;
             search_index <= 10'd0;
             search_shift <= 1024'h0;
@@ -505,7 +504,7 @@ module ca_coprocessor (
                                 // BRAM data is now stable: stage it and emit the
                                 // first 32-bit beat.
                                 ser_buf <= sp_rdata;
-                                mem_addr <= dma_addr + (dma_counter << 7) + (mem_beat << 2);
+                                mem_addr <= dma_addr + ({16'd0, dma_counter} << 7) + ({27'd0, mem_beat} << 2);
                                 mem_wdata <= sp_rdata[31:0];
                                 mem_we <= 1'b1;
                                 dma_sp_valid <= 1'b0;
@@ -532,7 +531,7 @@ module ca_coprocessor (
                         end else begin
                             // Load: memory -> scratchpad, 32 beats per word
                             if (!dma_req_pending) begin
-                                mem_addr <= dma_addr + (dma_counter << 7) + (mem_beat << 2);
+                                mem_addr <= dma_addr + ({16'd0, dma_counter} << 7) + ({27'd0, mem_beat} << 2);
                                 mem_re <= 1'b1;
                                 dma_req_pending <= 1'b1;
                             end else if (mem_ready) begin
@@ -579,12 +578,10 @@ module ca_coprocessor (
 
                 PATTERN_SEARCH_RUN: begin
                     if (search_shift[31:0] == search_pattern) begin
-                        pattern_index <= {22'd0, search_index};
                         rd_data <= {22'd0, search_index};
                         ready <= 1'b1;
                         state <= IDLE;
                     end else if (search_index == 10'd992) begin
-                        pattern_index <= 32'hFFFFFFFF;
                         rd_data <= 32'hFFFFFFFF;
                         ready <= 1'b1;
                         state <= IDLE;
