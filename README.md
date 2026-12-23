@@ -17,7 +17,7 @@ The diagram shows the 8x8 variant (64-bit CA register). The 32x32 variant in
 
 | Path | Contents |
 |---|---|
-| [`nima-step-1/`](nima-step-1/) | Current release: canonical 8x8 and 32x32 RTL, self-checking testbenches for both, instruction-set reference, synthesis scripts, FPGA result summaries, and the paper |
+| [`nima-step-1/`](nima-step-1/) | Current release: canonical 8x8 and 32x32 RTL, self-checking testbenches for both, instruction-set reference, synthesis scripts, and FPGA result summaries |
 | [`legacy/2025-initial/`](legacy/2025-initial/) | The first public version (November 2025), kept for reference |
 
 ## Quick start
@@ -54,7 +54,6 @@ asserts that synthesis infers no latches. The instruction set is documented in
 N. Sahraneshinsamani and S. Barrachina Mir. SCA/HPCAsia 2026 Workshops,
 Osaka, Japan, January 2026. DOI:
 [10.1145/3784828.3785407](https://doi.org/10.1145/3784828.3785407).
-PDF and LaTeX source are in [`nima-step-1/paper/`](nima-step-1/paper/).
 
 ## License
 

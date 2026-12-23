@@ -3,7 +3,7 @@
 NIMA-STEP is a RISC-V-style coprocessor prototype for accelerating one- and
 two-dimensional cellular automata. This release contains canonical 8x8 and
 32x32 RTL variants, self-checking testbenches for both, synthesis tooling, the
-instruction-set reference and the associated paper.
+and the instruction-set reference.
 
 ## Layout
 
@@ -15,7 +15,6 @@ instruction-set reference and the associated paper.
 - `scripts/verify.sh`: simulation and Yosys latch checks
 - `scripts/synth_all.sh`: reproducible Yosys/nextpnr flows
 - `reports/`: concise archived result summaries
-- `paper/`: publication PDF and LaTeX source
 
 ## Verification
 
