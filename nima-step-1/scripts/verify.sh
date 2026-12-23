@@ -10,7 +10,20 @@ iverilog -g2012 -Wall -s ca_coprocessor_tb \
     -o "${BUILD_DIR}/ca_coprocessor_tb" \
     "${ROOT_DIR}/rtl/ca_coprocessor_32x32.v" \
     "${ROOT_DIR}/tb/ca_coprocessor_tb.v"
-vvp "${BUILD_DIR}/ca_coprocessor_tb"
+vvp "${BUILD_DIR}/ca_coprocessor_tb" | tee "${BUILD_DIR}/tb_32x32.log"
+
+iverilog -g2012 -Wall -s ca_coprocessor_8x8_tb \
+    -o "${BUILD_DIR}/ca_coprocessor_8x8_tb" \
+    "${ROOT_DIR}/rtl/ca_coprocessor_8x8.v" \
+    "${ROOT_DIR}/tb/ca_coprocessor_8x8_tb.v"
+vvp "${BUILD_DIR}/ca_coprocessor_8x8_tb" | tee "${BUILD_DIR}/tb_8x8.log"
+
+for log in "${BUILD_DIR}/tb_32x32.log" "${BUILD_DIR}/tb_8x8.log"; do
+    if ! grep -q "ALL TESTS PASSED" "${log}"; then
+        echo "ERROR: simulation failures in ${log}"
+        exit 1
+    fi
+done
 
 yosys -Q -p "read_verilog ${ROOT_DIR}/rtl/ca_coprocessor_32x32.v; prep -top ca_coprocessor; check" \
     > "${BUILD_DIR}/yosys_32x32_check.log"

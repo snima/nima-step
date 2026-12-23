@@ -58,7 +58,7 @@ module ca_coprocessor_tb;
     // 32 beats into one 1024-bit word and applies randomized
     // backpressure so the serializer handshake is exercised.
     // ==========================================================
-    localparam MEM_DEPTH = 4096;
+    localparam MEM_DEPTH = 65536;
     reg [31:0] mem_model [0:MEM_DEPTH-1];
     reg        mem_busy;
     reg [2:0]  mem_wait;
@@ -71,7 +71,10 @@ module ca_coprocessor_tb;
             mem_wait  <= 3'd0;
         end else begin
             mem_ready <= 1'b0;
-            if (!mem_busy && (mem_we || mem_re)) begin
+            // The DUT drops mem_re/mem_we (or moves to the next beat) on the
+            // edge after it sees mem_ready, so the cycle in which mem_ready is
+            // high must not be taken as a new request.
+            if (!mem_busy && !mem_ready && (mem_we || mem_re)) begin
                 mem_busy  <= 1'b1;
                 mem_is_wr <= mem_we;
                 mem_wait  <= $urandom_range(3, 0);   // 0..3 cycles of backpressure
@@ -79,9 +82,9 @@ module ca_coprocessor_tb;
                 if (mem_wait == 3'd0) begin
                     mem_ready <= 1'b1;
                     if (mem_is_wr)
-                        mem_model[mem_addr[13:2]] <= mem_wdata;
+                        mem_model[mem_addr[17:2]] <= mem_wdata;
                     else
-                        mem_rdata <= mem_model[mem_addr[13:2]];
+                        mem_rdata <= mem_model[mem_addr[17:2]];
                     mem_busy <= 1'b0;
                 end else begin
                     mem_wait <= mem_wait - 1'b1;
@@ -147,8 +150,10 @@ module ca_coprocessor_tb;
     always #5 clk = ~clk;
     
     initial begin
-        $dumpfile("ca_coprocessor_tb.vcd");
-        $dumpvars(0, ca_coprocessor_tb);
+        if ($test$plusargs("vcd")) begin
+            $dumpfile("ca_coprocessor_tb.vcd");
+            $dumpvars(0, ca_coprocessor_tb);
+        end
     end
     
     task wait_ready;
@@ -267,6 +272,133 @@ module ca_coprocessor_tb;
             $display("[INFO] check_dma_store_word deprecated; use check_dma_mem");
         end
     endtask
+
+    // ==========================================================
+    // Reference model (independent of the RTL) and 1024-bit helpers
+    // ==========================================================
+    function [1023:0] ref_step1d;            // elementary CA, ring of 1024
+        input [1023:0] st;
+        input [7:0]    rule;
+        integer k;
+        begin
+            for (k = 0; k < 1024; k = k + 1)
+                ref_step1d[k] = rule[{st[(k + 1023) % 1024], st[k], st[(k + 1) % 1024]}];
+        end
+    endfunction
+
+    function [1023:0] ref_life;              // life-like rule, 32x32 torus
+        input [1023:0] st;
+        input [8:0]    born;
+        input [8:0]    survive;
+        integer x, y, dx, dy, n;
+        begin
+            for (y = 0; y < 32; y = y + 1)
+                for (x = 0; x < 32; x = x + 1) begin
+                    n = 0;
+                    for (dy = -1; dy <= 1; dy = dy + 1)
+                        for (dx = -1; dx <= 1; dx = dx + 1)
+                            if (dx != 0 || dy != 0)
+                                n = n + st[((y + dy + 32) % 32) * 32 + ((x + dx + 32) % 32)];
+                    ref_life[y*32 + x] = born[n] | (st[y*32 + x] & survive[n]);
+                end
+        end
+    endfunction
+
+    function [31:0] ref_popcount;
+        input [1023:0] st;
+        integer k;
+        begin
+            ref_popcount = 0;
+            for (k = 0; k < 1024; k = k + 1)
+                ref_popcount = ref_popcount + st[k];
+        end
+    endfunction
+
+    function [31:0] ref_find;                // first i in 0..992 with st[i+31:i] == p
+        input [1023:0] st;
+        input [31:0]   p;
+        integer k;
+        begin
+            ref_find = 32'hFFFFFFFF;
+            for (k = 992; k >= 0; k = k - 1)
+                if (st[k +: 32] == p)
+                    ref_find = k;
+        end
+    endfunction
+
+    function [1023:0] rand1024;
+        input dummy;
+        integer k;
+        begin
+            for (k = 0; k < 32; k = k + 1)
+                rand1024[k*32 +: 32] = $urandom;
+        end
+    endfunction
+
+    reg [1023:0] car_rb;
+    task set_car;                            // whole CAR through CA_SET (clears history)
+        input [1023:0] v;
+        integer k;
+        begin
+            ca_set_init(v[31:0]);
+            for (k = 1; k < 32; k = k + 1)
+                ca_set(v[k*32 +: 32], k[4:0]);
+        end
+    endtask
+
+    task get_car;
+        integer k;
+        begin
+            for (k = 0; k < 32; k = k + 1) begin
+                ca_get(k[4:0]);
+                car_rb[k*32 +: 32] = rd_data;
+            end
+        end
+    endtask
+
+    task check1024;
+        input [255:0]  name;
+        input [1023:0] got;
+        input [1023:0] exp;
+        begin
+            if (got === exp) begin
+                pass_count = pass_count + 1;
+            end else begin
+                $display("[FAIL] %0s: 1024-bit mismatch (first differing bit %0d)", name, first_diff(got, exp));
+                fail_count = fail_count + 1;
+            end
+        end
+    endtask
+
+    function integer first_diff;
+        input [1023:0] a;
+        input [1023:0] b;
+        integer k;
+        begin
+            first_diff = -1;
+            for (k = 1023; k >= 0; k = k - 1)
+                if (a[k] !== b[k]) first_diff = k;
+        end
+    endfunction
+
+    task check_q;                            // quiet 32-bit check (only failures print)
+        input [255:0] name;
+        input [31:0]  got;
+        input [31:0]  exp;
+        begin
+            if (got === exp) pass_count = pass_count + 1;
+            else begin
+                $display("[FAIL] %0s: expected 0x%08x, got 0x%08x", name, exp, got);
+                fail_count = fail_count + 1;
+            end
+        end
+    endtask
+
+    integer ti, tg, tr;
+    reg [1023:0] ts, te;
+    reg [1023:0] tsaved [0:7];
+    reg [8:0] tborn, tsurv;
+    reg [31:0] tpat;
 
     initial begin
         pass_count = 0;
@@ -690,6 +822,138 @@ module ca_coprocessor_tb;
         repeat (2) @(posedge clk);
         
         // ==========================================
+        // Test 15: all 256 elementary rules vs reference (random 1024-bit state)
+        // ==========================================
+        $display("\n--- Test 15: All 256 1D rules vs reference ---");
+        for (tr = 0; tr < 256; tr = tr + 1) begin
+            ts = rand1024(0);
+            te = ref_step1d(ref_step1d(ts, tr[7:0]), tr[7:0]);
+            set_car(ts);
+            ca_step(tr[7:0], 16'd2);
+            get_car;
+            check1024("1D rule, 2 steps", car_rb, te);
+        end
+        $display("  done (%0d passed, %0d failed so far)", pass_count, fail_count);
+
+        // ==========================================
+        // Test 16: Conway and programmable 2D rules vs reference
+        // ==========================================
+        $display("\n--- Test 16: 2D rules vs reference ---");
+        for (ti = 0; ti < 8; ti = ti + 1) begin
+            ts = rand1024(0);
+            te = ts;
+            for (tg = 0; tg < (ti % 4) + 1; tg = tg + 1)
+                te = ref_life(te, 9'b000001000, 9'b000001100);
+            set_car(ts);
+            ca_life((ti % 4) + 1);
+            get_car;
+            check1024("Conway, random state", car_rb, te);
+        end
+        for (ti = 0; ti < 8; ti = ti + 1) begin
+            tborn = $urandom;
+            tsurv = $urandom;
+            exec_instr(CA_STEP, 7'h08, {14'd0, tsurv, tborn}, 32'h0);
+            check_q("set-2D-rule echo", rd_data, {14'd0, tsurv, tborn});
+            ts = rand1024(0);
+            set_car(ts);
+            ca_life(16'd2);
+            get_car;
+            check1024("custom 2D rule, 2 generations", car_rb,
+                      ref_life(ref_life(ts, tborn, tsurv), tborn, tsurv));
+        end
+        exec_instr(CA_STEP, 7'h08, {14'd0, 9'b000001100, 9'b000001000}, 32'h0);  // back to Conway
+        $display("  done (%0d passed, %0d failed so far)", pass_count, fail_count);
+
+        // ==========================================
+        // Test 17: COUNT and FIND vs reference, including the last position
+        // ==========================================
+        $display("\n--- Test 17: COUNT/FIND vs reference ---");
+        for (ti = 0; ti < 10; ti = ti + 1) begin
+            ts = rand1024(0);
+            tpat = ts >> ((ti * 97) % 993);
+            set_car(ts);
+            ca_count;
+            check_q("popcount", rd_data, ref_popcount(ts));
+            ca_find(tpat);
+            check_q("find embedded pattern", rd_data, ref_find(ts, tpat));
+        end
+        ts = 1024'h0;
+        ts[1023:992] = 32'hC0FFEE11;
+        set_car(ts);
+        ca_find(32'hC0FFEE11);
+        check_q("find at last position (992)", rd_data, 32'd992);
+        $display("  done (%0d passed, %0d failed so far)", pass_count, fail_count);
+
+        // ==========================================
+        // Test 18: UNDO 8 levels deep, then empty history; STEP with 0 steps
+        // ==========================================
+        $display("\n--- Test 18: UNDO depth and zero-step STEP ---");
+        ts = rand1024(0);
+        set_car(ts);
+        for (ti = 0; ti < 8; ti = ti + 1) begin
+            get_car;
+            tsaved[ti] = car_rb;
+            ca_step(8'd110, 16'd1);
+        end
+        for (ti = 7; ti >= 0; ti = ti - 1) begin
+            ca_undo;
+            get_car;
+            check1024("undo restores previous state", car_rb, tsaved[ti]);
+        end
+        ca_undo;
+        get_car;
+        check1024("undo with empty history is a no-op", car_rb, tsaved[0]);
+        ca_step(8'd30, 16'd0);
+        get_car;
+        check1024("steps=0 is a no-op", car_rb, tsaved[0]);
+        $display("  done (%0d passed, %0d failed so far)", pass_count, fail_count);
+
+        // ==========================================
+        // Test 19: full 32-beat CA_LOAD / CA_STORE round trip
+        // ==========================================
+        $display("\n--- Test 19: Full serialized LOAD/STORE ---");
+        ts = rand1024(0);
+        for (ti = 0; ti < 32; ti = ti + 1)
+            mem_model[(32'h5000 >> 2) + ti] = ts[ti*32 +: 32];
+        ca_set_init(32'h0);
+        exec_instr(CA_LOAD, 7'h00, 32'h5000, 32'h0);
+        get_car;
+        check1024("all 32 beats loaded", car_rb, ts);
+        exec_instr(CA_STORE, 7'h00, 32'h6000, 32'h0);
+        te = 1024'h0;
+        for (ti = 0; ti < 32; ti = ti + 1)
+            te[ti*32 +: 32] = mem_model[(32'h6000 >> 2) + ti];
+        check1024("all 32 beats stored", te, ts);
+        $display("  done (%0d passed, %0d failed so far)", pass_count, fail_count);
+
+        // ==========================================
+        // Test 20: DMA load memory -> scratchpad, DMA store back, bounds check
+        // ==========================================
+        $display("\n--- Test 20: DMA load round trip and bounds ---");
+        for (ti = 0; ti < 4; ti = ti + 1) begin
+            tsaved[ti] = rand1024(0);
+            for (tg = 0; tg < 32; tg = tg + 1)
+                mem_model[(32'h7000 >> 2) + ti*32 + tg] = tsaved[ti][tg*32 +: 32];
+        end
+        exec_instr(CA_LOAD, 7'h01, 32'h7000, 32'd4);
+        check_q("DMA load status", rd_data, 32'h0);
+        for (ti = 0; ti < 4; ti = ti + 1) begin
+            sp_to_car(ti[7:0]);
+            get_car;
+            check1024("DMA-loaded scratchpad word", car_rb, tsaved[ti]);
+        end
+        exec_instr(CA_STORE, 7'h01, 32'h8000, 32'd4);
+        for (ti = 0; ti < 4; ti = ti + 1) begin
+            te = 1024'h0;
+            for (tg = 0; tg < 32; tg = tg + 1)
+                te[tg*32 +: 32] = mem_model[(32'h8000 >> 2) + ti*32 + tg];
+            check1024("DMA-stored memory word", te, tsaved[ti]);
+        end
+        exec_instr(CA_LOAD, 7'h01, 32'h7000, 32'd257);
+        check_q("DMA length 257 rejected", rd_data, 32'hFFFFFFFF);
+        $display("  done (%0d passed, %0d failed so far)", pass_count, fail_count);
+
+        // ==========================================
         // Summary
         // ==========================================
         $display("\n========================================");
@@ -704,7 +968,7 @@ module ca_coprocessor_tb;
     end
     
     initial begin
-        #100000;
+        #200000000;
         $display("ERROR: Testbench timeout!");
         $finish;
     end

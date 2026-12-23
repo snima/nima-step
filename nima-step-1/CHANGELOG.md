@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.0.4-verification
+
+- Fixed (32x32): a DMA transfer started right after `CA_STORE` began at beat
+  31 instead of beat 0, because `CA_STORE` left the beat counter at 31 and
+  the DMA entry path did not reset it. The first scratchpad word of the
+  transfer was corrupted. `mem_beat` is now cleared when a DMA starts and when
+  `CA_STORE` completes.
+- New 8x8 testbench (`tb/ca_coprocessor_8x8_tb.v`, 428 checks). The 8x8
+  variant had no simulation coverage before.
+- 32x32 testbench extended from 46 to 369 checks: all 256 elementary rules,
+  Conway and random programmable 2D rules, popcount and pattern search on
+  random states (including the last position), 8-level undo, zero-step
+  `CA_STEP`, a full 32-beat `CA_LOAD`/`CA_STORE`, DMA load round trip and the
+  DMA length bound. Results are compared against a reference model written
+  independently in the testbench.
+- Memory models in both testbenches no longer treat the cycle in which
+  `mem_ready` is high as a new request (the DUT drops the request on the
+  following edge).
+- `scripts/verify.sh` runs both testbenches and now fails if any check fails;
+  before, it reported success as long as the simulation finished.
+
 ## v1.0.3-mem-serialized
 
 - Resolved Review Issue #3 (physical realizability): the 32x32 coprocessor no

@@ -296,6 +296,7 @@ module ca_coprocessor (
                                 dma_direction <= 1'b0;
                                 dma_req_pending <= 1'b0;
                                 dma_sp_valid <= 1'b0;
+                                mem_beat <= 5'd0;   // a previous CA_STORE leaves it at 31
                                 state <= DMA_XFER;
                             end
                         end else if (is_dma_store) begin
@@ -309,6 +310,7 @@ module ca_coprocessor (
                                 dma_direction <= 1'b1;
                                 dma_req_pending <= 1'b0;
                                 dma_sp_valid <= 1'b0;
+                                mem_beat <= 5'd0;   // a previous CA_STORE leaves it at 31
                                 state <= DMA_XFER;
                             end
                         end else begin
@@ -477,6 +479,7 @@ module ca_coprocessor (
                     if (mem_ready) begin
                         if (mem_beat == 5'd31) begin
                             mem_we <= 1'b0;
+                            mem_beat <= 5'd0;
                             rd_data <= 32'h0;
                             ready <= 1'b1;
                             state <= IDLE;
