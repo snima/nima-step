@@ -1,38 +1,49 @@
 # NIMA-STEP: A RISC-V Coprocessor for Cellular Automata
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-12%2F12%20Passing-brightgreen)]()
-[![Verilog](https://img.shields.io/badge/Language-Verilog%20%2F%20Python-orange)]()
 
-## Architecture Overview
-![NIMA-STEP data path](docs/ca_coprocessor.svg)
+NIMA-STEP is a RISC-V coprocessor prototype that accelerates one- and
+two-dimensional cellular automata through hardware-software co-design.
 
-**NIMA-STEP** is a custom RISC-V coprocessor that accelerates cellular automata computation through hardware-software co-design, achieving **100–500× speedup** over software baselines for rules like Rule 110 and Conway's Game of Life.
+## Repository layout
 
-## Features
+| Path | Contents |
+|---|---|
+| [`nima-step-1/`](nima-step-1/) | Current release: canonical 8x8 and 32x32 RTL, self-checking testbench, synthesis scripts, FPGA result summaries, and the paper |
+| [`legacy/2025-initial/`](legacy/2025-initial/) | The first public version (November 2025), kept for reference |
 
-- **15 Custom Instructions** extending RISC-V `custom-0` opcode
-- **64-bit Cellular Automaton Register (CAR)** with parallel evolution engines
-- **Support for:**
-  - 1D Elementary CA (all 256 Wolfram rules)
-  - 2D Conway's Game of Life on 8×8 grids
-  - Pattern matching and population counting
-  - Undo/history (8-level deep circular buffer)
-- **2 KiB Scratchpad** with DMA-like bulk transfer instructions
-- **Verified RTL** with comprehensive Cocotb test suite (12/12 passing)
-- **Up to 9.6 × 10⁹ cell updates/second** at 150 MHz
+## Quick start
 
-## Quick Start
-
-### Prerequisites
-
-- **Simulator:** Icarus Verilog 12.0+
-- **Test Framework:** Cocotb 1.9.2+ and Python 3.7+
-- **Compiler (optional):** RISC-V GCC toolchain
-
-### Running Tests
+Requires Icarus Verilog and Yosys.
 
 ```bash
-cd tests
-make cocotb
-make results
+cd nima-step-1
+./scripts/verify.sh
+```
+
+The regression runs 46 checks (register access, CA evolution, population
+count, pattern search, scratchpad, memory and DMA operations, randomized memory
+backpressure, reset during a stalled DMA request) and asserts that synthesis
+infers no latches. See [`nima-step-1/README.md`](nima-step-1/README.md) and
+[`nima-step-1/CHANGELOG.md`](nima-step-1/CHANGELOG.md) for details.
+
+## Changes since the first public version
+
+- DMA: synchronous BRAM read latency handled correctly, IDLE state sanitized,
+  inferred latches removed.
+- `CA_FIND` pattern search rewritten as a sequential FSM instead of a large
+  combinational loop.
+- The 32x32 memory interface serialized to a 32-bit external bus.
+- Verification moved from the original cocotb suite to a self-checking Verilog
+  testbench with randomized backpressure.
+
+## Paper
+
+N. Sahraneshinsamani and S. Barrachina Mir. SCA/HPCAsia 2026 Workshops,
+Osaka, Japan, January 2026. DOI:
+[10.1145/3784828.3785407](https://doi.org/10.1145/3784828.3785407).
+PDF and LaTeX source are in [`nima-step-1/paper/`](nima-step-1/paper/).
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).

@@ -1,0 +1,50 @@
+# Changelog
+
+## v1.0.3-mem-serialized
+
+- Resolved Review Issue #3 (physical realizability): the 32x32 coprocessor no
+  longer exposes a 1024-bit memory bus. The top-level `mem_wdata`/`mem_rdata`
+  ports are now 32 bits, dropping the external I/O count from ~2,205 signals to
+  well within the ECP5 package pin budget.
+- Added an on-chip serializer/deserializer: a 1024-bit value is transferred as
+  32 beats of 32 bits. `mem_assemble` rebuilds an incoming word from the read
+  beats; `ser_buf` stages an outgoing word that is shifted out one beat at a
+  time. `mem_beat` counts the beats.
+- Added FSM states `MEM_LOAD`, `MEM_LOAD_DONE`, `MEM_STORE`, `DMA_LOAD_DONE`,
+  and `DMA_STORE` to perform the Data Assembly phase. The FSM only commits a
+  fully assembled 1024-bit word to `CAR` or the scratchpad after all 32 beats
+  complete, so execution never starts from a partially assembled grid.
+- `CA_LOAD`/`CA_STORE` and the DMA load/store paths all use the serialized
+  handshake; control signals (enable, ready, rule config) are unchanged.
+- Updated the testbench to a behavioral 32-bit memory model with randomized
+  backpressure and a concurrent stability monitor; DMA contents are verified by
+  read-back rather than by inspecting a wide `mem_wdata`.
+
+## v1.0.2-pattern-search-seq
+
+- Refactored `CA_FIND` pattern search from a combinational
+  `always @(*)` loop into a sequential FSM state (`PATTERN_SEARCH_RUN`).
+- The new datapath uses a single 32-bit comparator, one latched
+  `search_pattern`, one `search_shift` shift register, and one
+  `search_index` position counter instead of a 1024-bit replicated
+  `shifted_car` and an integer loop.
+- Widened the FSM `state` register from 3 to 4 bits in both the 32x32
+  and 8x8 variants because all eight original 3-bit encodings were
+  already occupied.
+- `CA_FIND` is now multi-cycle: it returns `ready` after up to 993
+  (32x32) or 33 (8x8) shift steps. The testbench's `wait_ready` already
+  tolerates the longer latency.
+
+## v1.0.1-dma-fixed
+
+- Fixed DMA stores from the synchronous scratchpad by adding an explicit
+  `DMA_WAIT_READ` state between BRAM address issue and data consumption.
+- Held `mem_we`, `mem_addr`, and `mem_wdata` stable until `mem_ready`, including
+  randomized memory backpressure.
+- Cleared `dma_req_pending` and `dma_sp_valid` during reset and in `IDLE` so a
+  new command always starts from a sanitized DMA state.
+- Added reset-during-backpressure and sequential DMA ordering regressions.
+- Removed the inferred combinational latch in pattern-search temporary logic by
+  assigning `shifted_car` on every path.
+- Organized the project as a clean, reproducible release without generated
+  netlists, waveforms, binaries, or raw tool logs.

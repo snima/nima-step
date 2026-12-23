@@ -1,0 +1,43 @@
+# Simulation
+*.vcd
+*.fst
+*.lxt
+*.lxt2
+*.vvp
+ca_sim
+
+# Logs and generated reports
+*.log
+*.json
+*.rpt
+
+# FPGA build products
+*.asc
+*.bin
+*.bit
+*.config
+*.blif
+*.edif
+*.svf
+*.sdf
+*.ys
+build/
+
+# LaTeX build products
+*.aux
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.out
+*.synctex.gz
+
+# Editor and OS files
+*~
+.DS_Store
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]

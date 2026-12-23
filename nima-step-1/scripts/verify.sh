@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD_DIR="${ROOT_DIR}/build/verify"
+
+mkdir -p "${BUILD_DIR}"
+
+iverilog -g2012 -Wall -s ca_coprocessor_tb \
+    -o "${BUILD_DIR}/ca_coprocessor_tb" \
+    "${ROOT_DIR}/rtl/ca_coprocessor_32x32.v" \
+    "${ROOT_DIR}/tb/ca_coprocessor_tb.v"
+vvp "${BUILD_DIR}/ca_coprocessor_tb"
+
+yosys -Q -p "read_verilog ${ROOT_DIR}/rtl/ca_coprocessor_32x32.v; prep -top ca_coprocessor; check" \
+    > "${BUILD_DIR}/yosys_32x32_check.log"
+yosys -Q -p "read_verilog ${ROOT_DIR}/rtl/ca_coprocessor_8x8.v; prep -top ca_coprocessor_8x8; check" \
+    > "${BUILD_DIR}/yosys_8x8_check.log"
+
+if grep -q "Latch inferred" "${BUILD_DIR}/yosys_32x32_check.log" "${BUILD_DIR}/yosys_8x8_check.log"; then
+    echo "ERROR: Yosys inferred a latch"
+    exit 1
+fi
+
+echo "Verification passed: simulation and zero inferred latches."
